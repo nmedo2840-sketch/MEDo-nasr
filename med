@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سوق الوسيط</title>
+
+<style>
+body{
+  font-family: Tahoma;
+  margin:0;
+  background:#f5f7fa;
+}
+
+header{
+  background:#052a2b;
+  color:#fff;
+  padding:15px;
+  text-align:center;
+  font-size:20px;
+  font-weight:bold;
+}
+
+.container{
+  padding:15px;
+}
+
+.top-bar{
+  display:flex;
+  gap:10px;
+  margin-bottom:15px;
+}
+
+input, select{
+  padding:8px;
+  border-radius:8px;
+  border:1px solid #ccc;
+  flex:1;
+}
+
+button{
+  padding:8px 12px;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+}
+
+.btn-main{
+  background:#052a2b;
+  color:#fff;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+  gap:15px;
+}
+
+.card{
+  background:#fff;
+  border-radius:12px;
+  overflow:hidden;
+  box-shadow:0 2px 8px rgba(0,0,0,0.1);
+  transition:0.3s;
+}
+
+.card:hover{
+  transform:translateY(-5px);
+}
+
+.card img{
+  width:100%;
+  height:200px;
+  object-fit:cover;
+}
+
+.card-content{
+  padding:10px;
+}
+
+.price{
+  color:green;
+  font-weight:bold;
+}
+
+.actions{
+  display:flex;
+  justify-content:space-between;
+  margin-top:10px;
+}
+
+.like{
+  color:red;
+}
+
+.empty{
+  text-align:center;
+  margin-top:50px;
+  color:#888;
+}
+</style>
+</head>
+
+<body>
+
+<header>🚀 سوق الوسيط</header>
+
+<div class="container">
+
+<div class="top-bar">
+<input id="search" placeholder="🔍 ابحث عن منتج..." oninput="loadProducts()">
+<select id="cityFilter" onchange="loadProducts()">
+<option value="">كل المدن</option>
+<option>القاهرة</option>
+<option>اسكندرية</option>
+</select>
+<label class="btn-main" style="display:inline-block; text-align:center;">
+  ➕ إضافة منتج
+  <input type="file" id="imageInput" hidden>
+</label>
+<button onclick="searchSerial()">🔑</button>
+</div>
+
+<div id="products" class="grid"></div>
+
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCziOxTUx8lpNbBCJT9SQbebMhYdupw6Dg",
+  authDomain: "market-app-4f1ef.firebaseapp.com",
+  projectId: "market-app-4f1ef",
+  storageBucket: "market-app-4f1ef.firebasestorage.app",
+  messagingSenderId: "700104592463",
+  appId: "1:700104592463:web:ad4dae4ea31da628eaee3a"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+function generateSerial(){
+  return "ORD-"+Date.now();
+}
+
+window.addProduct = async function(){
+  let name = prompt("اسم المنتج");
+  if(!name) return;
+
+  let price = prompt("السعر");
+  let city = prompt("المدينة");
+
+  let fileInput = document.createElement("input");
+  fileInput.type="file";
+  fileInput.click();
+
+  fileInput.onchange = async ()=>{
+    let file = fileInput.files[0];
+    if(!file) return;
+
+    let storageRef = ref(storage, "images/"+Date.now()+"_"+file.name);
+    await uploadBytes(storageRef, file);
+    let url = await getDownloadURL(storageRef);
+
+    
+      try {
+  await addDoc(collection(db,"products"),{
+    name, price, city,
+    img:url,
+    likes:0,
+    serial:generateSerial()
+  });
+
+  console.log("🔥 اتحفظ في Firebase");
+
+} catch(e) {
+  console.error("💥 Error:", e);
+}
+    alert("✅ تم الإضافة");
+    loadProducts();
+  }
+}
+
+window.loadProducts = async function(){
+  let container = document.getElementById("products");
+  container.innerHTML="...جاري التحميل";
+
+  let snapshot = await getDocs(collection(db,"products"));
+
+  let search = document.getElementById("search").value.toLowerCase();
+  let city = document.getElementById("cityFilter").value;
+
+  container.innerHTML="";
+
+  let found=false;
+
+  snapshot.forEach(doc=>{
+    let p = doc.data();
+
+    if(city && p.city!=city) return;
+    if(search && !p.name.toLowerCase().includes(search)) return;
+
+    found=true;
+
+    container.innerHTML += `
+    <div class="card">
+      <img src="${p.img}">
+      <div class="card-content">
+        <h3>${p.name}</h3>
+        <div class="price">${p.price} جنيه</div>
+        <div>📍 ${p.city}</div>
+
+        <div class="actions">
+          <span class="like">❤️ ${p.likes}</span>
+          <button class="btn-main" onclick="contact()">شراء</button>
+        </div>
+      </div>
+    </div>
+    `;
+  });
+
+  if(!found){
+    container.innerHTML = `<div class="empty">😢 لا يوجد منتجات</div>`;
+  }
+}
+
+window.contact = function(){
+  alert("📞 سيتم التواصل مع الإدارة");
+}
+
+window.searchSerial = async function(){
+  let s = prompt("ادخل السيريال");
+  if(!s) return;
+
+  let q = query(collection(db,"products"), where("serial","==",s));
+  let snapshot = await getDocs(q);
+
+  if(snapshot.empty){
+    alert("❌ غير موجود");
+  }else{
+    snapshot.forEach(doc=>{
+      alert("✅ المنتج: "+doc.data().name);
+    });
+  }
+}
+
+loadProducts();
+
+</script>
+
+</body>
+</html>
